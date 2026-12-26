@@ -1,6 +1,7 @@
 """Measure Steam CDN traffic via the local Mihomo controller."""
 import argparse
 import getpass
+import ipaddress
 import json
 import time
 from collections import Counter
@@ -24,7 +25,17 @@ def counters(data):
         host = (item["metadata"].get("host") or "").lower().rstrip(".")
         if host in HOSTS or host.endswith(SUFFIXES):
             route = "DIRECT" if "DIRECT" in (item.get("chains") or []) else "其他"
-            active[item["id"]] = ((host, route), item["download"])
+            meta = item["metadata"]
+            address = "IP未知"
+            for field in ("remoteDestination", "destinationIP"):
+                try:
+                    ip = ipaddress.ip_address(meta.get(field) or "")
+                except ValueError:
+                    continue
+                benchmark = ip.version == 6 and ip in ipaddress.ip_network("2001:2::/48")
+                address = str(ip) if ip.is_global and not benchmark else "非公网或虚拟地址"
+                break
+            active[item["id"]] = ((host, address, route), item["download"])
     return active
 
 
@@ -33,6 +44,11 @@ def increments(before, now):
     for key, (node, count) in now.items():
         result[node] += max(0, count - before.get(key, (node, 0))[1])
     return result
+
+
+def receiving(before, now):
+    return Counter(node for key, (node, count) in now.items()
+                   if count > before.get(key, (node, 0))[1])
 
 
 def watch(sample, seconds):
@@ -46,8 +62,11 @@ def watch(sample, seconds):
         delta = increments(previous, current)
         totals.update(delta)
         speed = sum(delta.values()) / 1e6 / (now - last)
-        top = " ".join(delta.most_common(1)[0][0]) if speed else "无已知下载流量"
-        print(f"{speed:7.2f} MB/s  {speed * 8:7.1f} Mbps  {top}", flush=True)
+        counts = receiving(previous, current)
+        print(f"{speed:7.2f} MB/s  {speed * 8:7.1f} Mbps  收数连接 {sum(counts.values())}", flush=True)
+        for node, size in delta.most_common():
+            if size:
+                print(f"  {size * 8e-6 / (now - last):7.1f} Mbps  {counts[node]} 条", *node, flush=True)
         previous, last = current, now
     print(f"全程平均 {sum(totals.values()) * 8e-6 / (last - start):.2f} Mbps")
     for node, size in totals.most_common():
