@@ -1,6 +1,6 @@
 # 复现指南索引
 
-[快速开始](README.md) · [常见问题](docs/常见问题.md)
+[Steam 快速开始](docs/Steam.md) · [米哈游启动器](docs/米哈游.md) · [常见问题](docs/常见问题.md)
 
 <a id="baseline"></a>
 
