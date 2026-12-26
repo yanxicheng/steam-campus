@@ -1,6 +1,6 @@
 import unittest
 
-from watch import counters, increments, receiving
+from scripts.watch import counters, increments, receiving
 
 
 class WatchTests(unittest.TestCase):
